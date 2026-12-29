@@ -97,6 +97,7 @@ let mutationObserver: MutationObserver | null = null;
 let broadcastChannel: BroadcastChannel | null = null;
 let rafScheduled = false;
 let fullRescanRequested = false;
+let domDirty = false;
 let hasStoredMessages = false;
 let storageLoaded = false;
 let defaultLabelClass = 'eqWqT';
@@ -300,6 +301,7 @@ function addRestoredMessage(conversationId: string, messageId: any, message: any
   }
   messages.set(messageId, message);
   restoredMessageKeys.add(makeKey(conversationId, messageId));
+  domDirty = true;
   if (shouldStore) {
     storeDeletedMessage(conversationId, message);
   }
@@ -309,6 +311,7 @@ function removeRestoredMessage(conversationId: string, messageId: any) {
   restoredMessagesByConversation.get(conversationId)?.delete(messageId);
   restoredMessageKeys.delete(makeKey(conversationId, messageId));
   originalMessages.delete(makeKey(conversationId, messageId));
+  domDirty = true;
 }
 
 function clearRestoredMessage(conversationId: string, messageId: any, shouldStore = true) {
@@ -475,7 +478,10 @@ function handleConversationsChange(conversations: Record<string, any> | undefine
     changed[conversationId] = { ...conversation, messages: sortedMessages };
   }
 
-  if (Object.keys(changed).length > 0) {
+  const hasChanges = Object.keys(changed).length > 0;
+  const needsRescan = domDirty || hasChanges;
+  domDirty = false;
+  if (hasChanges) {
     const messaging = currentStore.getState().messaging;
     if (messaging != null) {
       currentStore.setState({
@@ -486,7 +492,7 @@ function handleConversationsChange(conversations: Record<string, any> | undefine
       });
     }
   }
-  scheduleDomUpdate(true);
+  scheduleDomUpdate(needsRescan);
 }
 
 function restoreOriginalMessages() {
@@ -541,6 +547,7 @@ function cleanup() {
   [...mediaUrlCache.keys()].forEach(revokeMediaUrls);
   hasStoredMessages = false;
   fullRescanRequested = false;
+  domDirty = false;
   storageLoaded = false;
   document.querySelectorAll(`[${DELETED_MESSAGE_ATTR}]`).forEach((element) => element.removeAttribute(DELETED_MESSAGE_ATTR));
   document.querySelectorAll(`[${UNTINTED_ATTR}]`).forEach((element) => element.removeAttribute(UNTINTED_ATTR));
@@ -579,6 +586,10 @@ function openDatabase(): Promise<IDBDatabase> {
       request.onerror = () => {
         dbPromise = null;
         reject(request.error);
+      };
+      request.onblocked = () => {
+        dbPromise = null;
+        reject(new Error('Deleted Messages: database open blocked'));
       };
     } catch (error) {
       dbPromise = null;
@@ -889,6 +900,10 @@ function processMessageElement(element: Element) {
   if (untinted !== element.hasAttribute(UNTINTED_ATTR)) {
     element.toggleAttribute(UNTINTED_ATTR, untinted);
   }
+  if (!restored) {
+    element.querySelectorAll(`.${DELETED_ACTION_CLASS}`).forEach((action) => action.remove());
+    element.querySelectorAll(`[${DELETED_MESSAGE_TOOLBAR_ATTR}]`).forEach((toolbar) => toolbar.removeAttribute(DELETED_MESSAGE_TOOLBAR_ATTR));
+  }
   if (hasLoadedMedia(element)) {
     element.querySelectorAll(`.${RESTORED_MEDIA_CLASS}`).forEach((mediaElement) => mediaElement.remove());
     element.querySelectorAll(`[${MEDIA_SLOT_ATTR}]`).forEach((slot) => slot.removeAttribute(MEDIA_SLOT_ATTR));
@@ -1146,7 +1161,12 @@ class DeletedMessages extends Module {
     if (storeUnsubscribe != null) {
       return;
     }
-    const snapchatStore = getSnapchatStore() as SnapchatStore | null;
+    let snapchatStore: SnapchatStore | null = null;
+    try {
+      snapchatStore = getSnapchatStore() as SnapchatStore | null;
+    } catch (error) {
+      logError('Deleted Messages: failed to get Snapchat store, retrying...', error);
+    }
     if (snapchatStore == null) {
       this.scheduleRetry();
       return;
