@@ -15,6 +15,7 @@ Screenshot Freely, Save Media, Bypass Presence Detection and more!
 - 📱 **Mobile** – Appear as if you are on mobile.
 - 👻 **Invisible** – Hide your Bitmoji from chat.
 - 💾 **Auto-Save Messages** – Automatically save all messages to your history.
+- 🗑️ **Keep Deleted Messages** – Keep deleted messages visible in chats and restore them when you reopen the chat.
 - 🗂️ **Multiple Snapchat Tabs** – Allow multiple tabs of Snapchat to be open at once.
 - 💾 **Media Saving** – Enable right-click saving of images and videos.
 - 📸 **Screenshots** – Bypass Snapchat's screenshot detection.

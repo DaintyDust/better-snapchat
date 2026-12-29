@@ -49,6 +49,20 @@ class Storage {
       cookies.set(id, value, { expires: Infinity });
     }
   }
+
+  remove(_id: string, prefix: string = PREFIX) {
+    let id = _id;
+
+    if (prefix != null) {
+      id = `${prefix}${id}`;
+    }
+
+    if (this.localStorageSupport) {
+      window.localStorage.removeItem(id);
+    } else {
+      cookies.expire(id);
+    }
+  }
 }
 
 export default new Storage();
